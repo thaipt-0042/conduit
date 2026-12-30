@@ -1,10 +1,15 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
+	"github.com/labstack/echo/v5"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 
@@ -32,6 +37,19 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("connect database: %w", err)
 	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		return fmt.Errorf("get sql.DB: %w", err)
+	}
+	// Chạy khi run return, tức là sau khi server đã xử lý xong các request dở dang.
+	defer func() {
+		if err := sqlDB.Close(); err != nil {
+			slog.Error("close database", "error", err)
+			return
+		}
+		slog.Info("database closed")
+	}()
+
 	if err := db.AutoMigrate(&models.User{}, &models.Article{}, &models.Comment{}, &models.Tag{}); err != nil {
 		return fmt.Errorf("auto migrate: %w", err)
 	}
@@ -45,5 +63,12 @@ func run() error {
 		e.Logger.Info("route", "method", r.Method, "path", r.Path)
 	}
 
-	return e.Start(":" + cfg.Port)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	sc := echo.StartConfig{
+		Address:         ":" + cfg.Port,
+		GracefulTimeout: 10 * time.Second,
+	}
+	return sc.Start(ctx, e)
 }
