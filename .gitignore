@@ -1,0 +1,4 @@
+.env
+
+# binary sinh ra khi chạy `go build ./cmd/api`
+/api
