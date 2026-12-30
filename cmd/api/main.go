@@ -3,15 +3,16 @@ package main
 import (
 	"fmt"
 	"log/slog"
-	"net/http"
 	"os"
 
-	"github.com/labstack/echo/v5"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 
 	"github.com/thaipt-0042/conduit/internal/config"
+	"github.com/thaipt-0042/conduit/internal/handlers"
 	"github.com/thaipt-0042/conduit/internal/models"
+	"github.com/thaipt-0042/conduit/internal/repository"
+	"github.com/thaipt-0042/conduit/internal/router"
 )
 
 func main() {
@@ -35,11 +36,14 @@ func run() error {
 		return fmt.Errorf("auto migrate: %w", err)
 	}
 
-	e := echo.New()
-
-	e.GET("/api/ping", func(c *echo.Context) error {
-		return c.JSON(http.StatusOK, map[string]string{"message": "pong"})
+	e := router.New(router.Handlers{
+		User:    handlers.NewUserHandler(repository.NewUserRepository(db)),
+		Article: handlers.NewArticleHandler(repository.NewArticleRepository(db)),
+		Tag:     handlers.NewTagHandler(repository.NewTagRepository(db)),
 	})
+	for _, r := range e.Router().Routes() {
+		e.Logger.Info("route", "method", r.Method, "path", r.Path)
+	}
 
 	return e.Start(":" + cfg.Port)
 }
